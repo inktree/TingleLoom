@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
@@ -83,8 +85,36 @@ class OnnxDeployEngine:
 
     def synthesize(self, text: str, language: str, preset: str,
                    seed: int = 1234, **options) -> TTSResult:
+        target_preset = os.environ.get("TINGLELOOM_TTS_PRESET") or preset
+        references = getattr(self._engine, "references", None)
+        if isinstance(references, dict) and target_preset not in references:
+            alias_map = {
+                "whisper_cn": "whisper_slow",
+                "whisper_ja": "whisper_slow",
+                "normal_cn": "daily",
+                "normal_ja": "daily",
+            }
+            if target_preset not in references:
+                mapped = alias_map.get(target_preset)
+                if mapped and mapped in references:
+                    target_preset = mapped
+                elif "whisper" in references:
+                    target_preset = "whisper"
+                elif hasattr(self._engine, "default_preset"):
+                    target_preset = self._engine.default_preset
+
+        sig = inspect.signature(self._engine.synthesize)
+        accepts_varkw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        call_options = (
+            options
+            if accepts_varkw
+            else {k: v for k, v in options.items() if k in sig.parameters}
+        )
+
         result = self._engine.synthesize(
-            text=text, language=language, preset=preset, seed=seed, **options
+            text=text, language=language, preset=target_preset, seed=seed, **call_options
         )
         return TTSResult(
             path=result.path,

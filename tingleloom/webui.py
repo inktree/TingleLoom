@@ -1,6 +1,7 @@
 """Gradio 四面板工作台；业务处理器可脱离界面直接调用。"""
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -511,6 +512,10 @@ def build_webui() -> gr.Blocks:
 
 def launch_webui(host: str = "127.0.0.1", port: int = 7860,
                  share: bool = False, inbrowser: bool = True):
+    handler = logging.FileHandler(config.OUTPUT_DIR / "webui.log", encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s [%(name)s] %(message)s"))
+    logging.getLogger("tingleloom").setLevel(logging.INFO)
+    logging.getLogger("tingleloom").addHandler(handler)
     for key in ("NO_PROXY", "no_proxy"):
         existing = [item.strip() for item in os.environ.get(key, "").split(",") if item.strip()]
         for local in ("127.0.0.1", "localhost"):

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Protocol
+from typing import Any, Dict, Optional, Protocol
 
 from .. import config
 
@@ -23,25 +23,26 @@ class TTSResult:
 
 @dataclass
 class SynthOptions:
-    """一次合成的全部采样 / 切分参数。
+    """一次合成的可选采样 / 切分覆盖参数。
 
-    这些项**都会进入缓存键**——少一项就会出现「参数变了键没变」的脏命中。
+    所有字段默认为 None：未显式指定时，优先使用所选模型部署包自身的默认推理参数；
+    只有显式设置（非 None）的字段才会透传覆盖并进入缓存键。
     """
 
-    top_k: int = 15
-    top_p: float = 1.0
-    temperature: float = 1.0
-    repetition_penalty: float = 1.35
-    noise_scale: float = 0.5
-    fragment_interval: float = config.DEFAULT_FRAGMENT_INTERVAL
-    fragment_strategy: str = "sentence"
-    max_fragment_characters: int = config.DEFAULT_MAX_FRAGMENT_CHARACTERS
-    rng_strategy: str = "per_fragment"
-    whisper_sampling: str = "default"
+    top_k: Optional[int] = None
+    top_p: Optional[float] = None
+    temperature: Optional[float] = None
+    repetition_penalty: Optional[float] = None
+    noise_scale: Optional[float] = None
+    fragment_interval: Optional[float] = None
+    fragment_strategy: Optional[str] = None
+    max_fragment_characters: Optional[int] = None
+    rng_strategy: Optional[str] = None
+    whisper_sampling: Optional[str] = None
 
     def engine_kwargs(self) -> Dict[str, Any]:
-        """传给引擎 synthesize 的关键字参数。"""
-        return {
+        """仅返回显式设置（非 None）的关键字参数，未指定项由引擎自身默认值决定。"""
+        all_fields = {
             "top_k": self.top_k,
             "top_p": self.top_p,
             "temperature": self.temperature,
@@ -53,6 +54,7 @@ class SynthOptions:
             "rng_strategy": self.rng_strategy,
             "whisper_sampling": self.whisper_sampling,
         }
+        return {k: v for k, v in all_fields.items() if v is not None}
 
 
 class TTSEngine(Protocol):

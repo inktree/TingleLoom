@@ -4,8 +4,10 @@ from __future__ import annotations
 import base64
 import io
 import json
+import logging
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -17,6 +19,8 @@ import soundfile as sf
 import yaml
 
 from . import audio, config, materials as materials_mod, presets as presets_mod
+
+log = logging.getLogger(__name__)
 
 LLM_CONFIG_PATH = config.SECRETS_DIR / "llm.yaml"
 SCRIPT_TEMPLATES_PATH = config.PRESETS_DIR / "script_templates.yaml"
@@ -261,6 +265,31 @@ def format_materials_catalog(
     return catalog
 
 
+def _extract_text(provider: str, result: dict) -> str:
+    """按协议取出模型文本；响应当前不认时由 chat_completion 统一报错。"""
+    if provider in ("openai", "deepseek"):
+        return result["choices"][0]["message"]["content"]
+    if provider == "openai-responses":
+        if isinstance(result.get("output_text"), str) and result["output_text"]:
+            return result["output_text"]
+        return "".join(part.get("text", "") for item in result.get("output", []) if item.get("type") == "message" for part in item.get("content", []))
+    if provider == "anthropic":
+        return "".join(block["text"] for block in result["content"] if block.get("type") == "text")
+    return "".join(part.get("text", "") for part in result["candidates"][0]["content"]["parts"] if part.get("thought") is not True)
+
+
+def _failure_detail(exc: Exception, provider: str, model: str, raw: bytes) -> str:
+    """把一次失败的调用翻译成带网关原文的报错，同一段文字既入日志也给界面。"""
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"LLM 请求失败 ({exc.code})：{exc.read().decode('utf-8', errors='replace')}"
+    if isinstance(exc, RuntimeError):
+        return str(exc)
+    if isinstance(exc, (urllib.error.URLError, TimeoutError)):
+        return f"LLM 请求失败：{exc}"
+    return (f"LLM 响应异常 ({provider}/{model})：{exc!r}；"
+            f"网关原始响应：{raw.decode('utf-8', errors='replace').strip()}")
+
+
 def chat_completion(messages: list, model: str, cfg: LLMConfig) -> str:
     if not cfg.api_key:
         raise ValueError("未配置 LLM API Key（请在前端 API 配置面板、secrets/llm.yaml 或环境变量 OPENAI_API_KEY 中设置）")
@@ -322,23 +351,21 @@ def chat_completion(messages: list, model: str, cfg: LLMConfig) -> str:
             if system:
                 payload["systemInstruction"] = {"parts": [{"text": system}]}
     request = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    log.info("LLM 请求 provider=%s model=%s url=%s", provider, model, url)
+    started = time.monotonic()
+    raw = b""
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
-            result = json.load(response)
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"LLM 请求失败 ({exc.code})：{detail}") from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError(f"LLM 请求失败：{exc}") from exc
-    if provider in ("openai", "deepseek"):
-        return result["choices"][0]["message"]["content"]
-    if provider == "openai-responses":
-        if isinstance(result.get("output_text"), str) and result["output_text"]:
-            return result["output_text"]
-        return "".join(part.get("text", "") for item in result.get("output", []) if item.get("type") == "message" for part in item.get("content", []))
-    if provider == "anthropic":
-        return "".join(block["text"] for block in result["content"] if block.get("type") == "text")
-    return "".join(part.get("text", "") for part in result["candidates"][0]["content"]["parts"] if part.get("thought") is not True)
+            raw = response.read()
+        result = json.loads(raw)
+        if "error" in result:
+            raise RuntimeError("LLM 网关报错：" + json.dumps(result["error"], ensure_ascii=False))
+        return _extract_text(provider, result)
+    except Exception as exc:
+        detail = _failure_detail(exc, provider, model, raw)
+        log.error("provider=%s model=%s url=%s 耗时 %.1fs | %s",
+                  provider, model, url, time.monotonic() - started, detail)
+        raise RuntimeError(detail) from exc
 
 
 def _strip_fence(text: str) -> str:

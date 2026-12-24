@@ -118,14 +118,23 @@ def cmd_match(args) -> int:
 def cmd_run(args) -> int:
     if args.provider:
         os.environ["TINGLELOOM_TTS_PROVIDERS"] = args.provider
+    if args.tts_preset:
+        os.environ["TINGLELOOM_TTS_PRESET"] = args.tts_preset
     from .pipeline import run_pipeline
+
+    options = SynthOptions(
+        top_k=args.top_k,
+        top_p=args.top_p,
+        temperature=args.temperature,
+    )
 
     def progress(done, total, seg):
         print("  [%d/%d] 合成：%s" % (done, total, seg.text[:40]))
 
     result = run_pipeline(
-        args.script, out_path=args.out, seed=args.seed, target_lufs=args.target_lufs,
-        tts_dir=args.tts_dir, strict=args.strict, progress=progress,
+        args.script, out_path=args.out, options=options, seed=args.seed,
+        target_lufs=args.target_lufs, tts_dir=args.tts_dir,
+        strict=args.strict, progress=progress,
     )
     report = result.mix_report
     print("\n成品 WAV：%s\n成品 MP3：%s" % (report.output_path, report.mp3_path))
@@ -350,6 +359,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--target-lufs", type=float, default=None)
     p.add_argument("--provider", choices=("cpu", "cuda", "hybrid"), default=None)
+    p.add_argument("--tts-preset", default=None, help="覆盖模型包音色预设（如 whisper / whisper_slow / daily）")
+    p.add_argument("--temperature", type=float, default=None, help="覆盖 TTS temperature（未传时使用模型默认）")
+    p.add_argument("--top-p", type=float, default=None, help="覆盖 TTS top_p（未传时使用模型默认）")
+    p.add_argument("--top-k", type=int, default=None, help="覆盖 TTS top_k（未传时使用模型默认）")
     p.add_argument("--strict", action="store_true", help="有缺口就报错")
     p.set_defaults(func=cmd_run)
 

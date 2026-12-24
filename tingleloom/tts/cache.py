@@ -22,7 +22,7 @@ def make_key(text: str, preset: str, seed: int, options: SynthOptions,
     """由内容生成缓存键（sha1 前 20 位）。"""
     fields = {
         "text": text,
-        "preset": preset,
+        "preset": os.environ.get("TINGLELOOM_TTS_PRESET") or preset,
         "seed": int(seed),
         "engine_id": engine_id,
         "sample_rate": int(sample_rate),
