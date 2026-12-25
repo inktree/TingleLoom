@@ -78,6 +78,10 @@ def test_key_deterministic_and_sensitive():
     k1 = make_key("你好", "whisper_cn", 1, o, "eid", 32000, "cpu")
     k2 = make_key("你好", "whisper_cn", 1, o, "eid", 32000, "cpu")
     assert k1 == k2
+    slow = SynthOptions(speed=0.88)
+    assert "speed" not in o.engine_kwargs()
+    assert slow.engine_kwargs()["speed"] == 0.88
+    assert make_key("你好", "whisper_cn", 1, slow, "eid", 32000, "cpu") != k1
     assert make_key("你好", "whisper_cn", 1, SynthOptions(noise_scale=0.7), "eid", 32000, "cpu") != k1
     assert make_key("你好", "whisper_cn", 2, o, "eid", 32000, "cpu") != k1
     assert make_key("你好", "whisper_cn", 1, o, "eid", 32000, "cuda") != k1

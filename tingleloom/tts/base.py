@@ -23,7 +23,7 @@ class TTSResult:
 
 @dataclass
 class SynthOptions:
-    """一次合成的可选采样 / 切分覆盖参数。
+    """一次合成的可选采样 / 切分 / 语速覆盖参数。
 
     所有字段默认为 None：未显式指定时，优先使用所选模型部署包自身的默认推理参数；
     只有显式设置（非 None）的字段才会透传覆盖并进入缓存键。
@@ -39,6 +39,7 @@ class SynthOptions:
     max_fragment_characters: Optional[int] = None
     rng_strategy: Optional[str] = None
     whisper_sampling: Optional[str] = None
+    speed: Optional[float] = None
 
     def engine_kwargs(self) -> Dict[str, Any]:
         """仅返回显式设置（非 None）的关键字参数，未指定项由引擎自身默认值决定。"""
@@ -53,6 +54,7 @@ class SynthOptions:
             "max_fragment_characters": self.max_fragment_characters,
             "rng_strategy": self.rng_strategy,
             "whisper_sampling": self.whisper_sampling,
+            "speed": self.speed,
         }
         return {k: v for k, v in all_fields.items() if v is not None}
 

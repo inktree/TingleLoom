@@ -126,6 +126,7 @@ def cmd_run(args) -> int:
         top_k=args.top_k,
         top_p=args.top_p,
         temperature=args.temperature,
+        speed=args.speed,
     )
 
     def progress(done, total, seg):
@@ -363,6 +364,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--temperature", type=float, default=None, help="覆盖 TTS temperature（未传时使用模型默认）")
     p.add_argument("--top-p", type=float, default=None, help="覆盖 TTS top_p（未传时使用模型默认）")
     p.add_argument("--top-k", type=int, default=None, help="覆盖 TTS top_k（未传时使用模型默认）")
+    p.add_argument("--speed", type=float, default=None, help="覆盖 TTS 语速倍率（如 0.88 放慢，未传时使用模型默认）")
     p.add_argument("--strict", action="store_true", help="有缺口就报错")
     p.set_defaults(func=cmd_run)
 
